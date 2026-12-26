@@ -19,6 +19,7 @@ import tarfile
 import shutil
 import tempfile
 import plistlib
+import struct
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
@@ -227,7 +228,66 @@ def get_local_version(app: AppConfig) -> Optional[str]:
                     pass
 
     if app.name == "Antigravity 2":
-        # Custom logic to extract version from app.asar binary
+        def _extract_version_from_asar_bytes(data: bytes) -> Optional[str]:
+            # Fast & exact: parse ASAR pickle header and read root package.json
+            try:
+                if len(data) >= 16:
+                    hdr_end = 8 + struct.unpack("<I", data[4:8])[0]
+                    hdr_len = struct.unpack("<I", data[12:16])[0]
+                    if 16 + hdr_len <= len(data):
+                        hdr = json.loads(data[16:16 + hdr_len].decode("utf-8"))
+                        pkg = hdr.get("files", {}).get("package.json")
+                        if isinstance(pkg, dict) and "offset" in pkg and "size" in pkg:
+                            off = hdr_end + int(pkg["offset"])
+                            size = int(pkg["size"])
+                            pkg_data = json.loads(data[off:off + size].decode("utf-8"))
+                            val = pkg_data.get("version")
+                            if val:
+                                return str(val)
+            except Exception:
+                pass
+
+            # Fallback: byte scan for package.json payload
+            idx = 0
+            while True:
+                idx = data.find(b'"version"', idx)
+                if idx == -1:
+                    break
+                chunk = data[idx:idx + 300].decode("utf-8", errors="ignore")
+                if "antigravity" in chunk and "description" in chunk:
+                    match = re.search(r'"version"\s*:\s*"([^"]+)"', chunk)
+                    if match:
+                        return match.group(1)
+                idx += 9
+            return None
+
+        # 1. Try AppImage directly via squashfs offset + unsquashfs (no disk extraction)
+        appimage_paths = [
+            Path.home() / "Applications/Antigravity.AppImage",
+        ]
+        unsquashfs_bin = shutil.which("unsquashfs")
+        if unsquashfs_bin:
+            for appimage in appimage_paths:
+                if appimage.exists() and os.access(appimage, os.X_OK):
+                    try:
+                        off_res = subprocess.run(
+                            [str(appimage), "--appimage-offset"],
+                            capture_output=True, text=True, timeout=TIMEOUT_SECONDS
+                        )
+                        offset = off_res.stdout.strip()
+                        if off_res.returncode == 0 and offset.isdigit():
+                            cat_res = subprocess.run(
+                                [unsquashfs_bin, "-o", offset, "-cat", str(appimage), "resources/app.asar"],
+                                capture_output=True, timeout=TIMEOUT_SECONDS
+                            )
+                            if cat_res.returncode == 0 and cat_res.stdout:
+                                val = _extract_version_from_asar_bytes(cat_res.stdout)
+                                if val:
+                                    return val
+                    except Exception:
+                        pass
+
+        # 2. Fallback: unpacked app.asar paths
         paths = [
             "/usr/share/antigravity/resources/app.asar",
             "/Applications/Antigravity.app/Contents/Resources/app.asar",
@@ -238,29 +298,10 @@ def get_local_version(app: AppConfig) -> Optional[str]:
             path = Path(p)
             if path.exists():
                 try:
-                    # The main package.json is usually stored in the file data payload (farther in the file),
-                    # not the header, because package.json is packaged as a file.
-                    # Reading the whole file is safe as it's around 170MB, but to be fast and memory efficient,
-                    # we can search for the byte sequence of the package.json content.
                     with open(path, "rb") as f:
-                        data = f.read()
-                    
-                    # Look for the exact byte block of package.json:
-                    # "name": "antigravity" and "version": "..."
-                    # Find instances of b'"version"'
-                    idx = 0
-                    while True:
-                        idx = data.find(b'"version"', idx)
-                        if idx == -1:
-                            break
-                        # Read 300 bytes around it and check if it's the main package.json
-                        chunk = data[idx:idx+300].decode("utf-8", errors="ignore")
-                        if "antigravity" in chunk and "description" in chunk:
-                            # Extract version
-                            match = re.search(r'"version"\s*:\s*"([^"]+)"', chunk)
-                            if match:
-                                return match.group(1)
-                        idx += 9
+                        val = _extract_version_from_asar_bytes(f.read())
+                        if val:
+                            return val
                 except Exception:
                     pass
         return None

@@ -1,5 +1,8 @@
 # VersionCheck Memory 🧠
 
+## v0.2.8 (2026-12-26)
+- **Antigravity 2 AppImage Support**: Добавлено чтение локальной версии `Antigravity 2` напрямую из `~/Applications/Antigravity.AppImage` без распаковки на диск (`--appimage-offset` + `unsquashfs -o <offset> -cat ... resources/app.asar`) с точным разбором заголовка ASAR для `package.json`. Прежние пути распакованного `app.asar` сохранены как fallback.
+
 ## v0.2.7 (2026-10-28)
 - **Logical Apps Ordering**: Список отслеживаемых программ логически упорядочен по смысловым категориям: внутренняя экосистема Antigravity (VersionCheck, Antigravity CLI, Antigravity IDE, Antigravity 2), системные утилиты (Grok, LocalSend) и консольные AI-агенты кодинга (OpenCode, Codex, Claude Code, OpenClaw, Qwen).
 

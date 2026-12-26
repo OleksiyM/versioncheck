@@ -177,6 +177,13 @@ APPS = [
         update_cmd="codex update"
     ),
     AppConfig(
+        name="Omawrite",
+        command=[],
+        github_repo="omacom/omawrite",
+        auto_update=True,
+        update_cmd=str(Path.home() / ".local/bin/omawrite-update")
+    ),
+    AppConfig(
         name="Claude Code",
         command=["claude", "--version"],
         github_repo="anthropics/claude-code",
@@ -201,6 +208,23 @@ APPS = [
 
 def get_local_version(app: AppConfig) -> Optional[str]:
     """Retrieves the local version of the application using its CLI command."""
+    if app.name == "Omawrite":
+        repo_dir = Path.home() / "devapps/omawrite"
+        if not (repo_dir / ".git").exists() or not shutil.which("git"):
+            return None
+        try:
+            res = subprocess.run(
+                ["git", "-C", str(repo_dir), "describe", "--tags", "--abbrev=0"],
+                capture_output=True, text=True, timeout=TIMEOUT_SECONDS
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                match = re.search(app.version_regex, res.stdout.strip())
+                if match:
+                    return match.group(1)
+        except Exception:
+            pass
+        return None
+
     if app.name == "Antigravity IDE":
         # Custom logic to read internal version from package.json or product.json
         # Prefer product.json ideVersion because that's what the update server reports (e.g. 2.1.1)

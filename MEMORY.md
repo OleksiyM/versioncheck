@@ -1,5 +1,8 @@
 # VersionCheck Memory 🧠
 
+## v0.2.9 (2026-12-26)
+- **Omawrite Support**: Добавлен мониторинг и автообновление `Omawrite` (`omacom/omawrite`, размещён под `Codex`). Локальная версия читается из git-тегов `~/devapps/omawrite`, обновление выполняется через `~/.local/bin/omawrite-update`. На системах без локального репозитория приложение тихо пропускается.
+
 ## v0.2.8 (2026-12-26)
 - **Antigravity 2 AppImage Support**: Добавлено чтение локальной версии `Antigravity 2` напрямую из `~/Applications/Antigravity.AppImage` без распаковки на диск (`--appimage-offset` + `unsquashfs -o <offset> -cat ... resources/app.asar`) с точным разбором заголовка ASAR для `package.json`. Прежние пути распакованного `app.asar` сохранены как fallback.
 
